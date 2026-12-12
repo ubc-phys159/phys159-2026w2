@@ -5,6 +5,13 @@ Helper modules for PHYS 159.
 - `data_entry.py`: a spreadsheet interface for entering lab data in Jupyter (described below).
 - `phys159_functions.py`: helper functions for the PHYS 159 lab notebooks.
 
+Students get these files through the course's nbgitpuller links, so an update
+pushed here reaches them the next time they click a link (then restart the
+notebook's kernel). `install_phys159_open_jupyter.ipynb` writes a one-line
+`phys159_tools.pth` file into each student's user site-packages folder that
+points at this folder, so any notebook can `import data_entry` and
+`from phys159_functions import *`.
+
 ## data_entry.py
 
 A spreadsheet interface for data entry in Python/Jupyter, for use in the PHYS 159 labs.
