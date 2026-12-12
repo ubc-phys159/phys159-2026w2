@@ -151,7 +151,7 @@ functions.
   calculation carries on and the result is still returned, because the values
   might be right.
 - An **error** appears as a red block labelled `ERROR:` and stops the cell, by
-  raising `Phys119Error` (the class keeps its original name in the code).
+  raising `Phys159Error`.
 - Both blocks borrow Jupyter's own colour variables, so they sit in the
   colours the notebook already uses for machine output, and they are flat and
   square cornered rather than rounded with a left bar. Course notebooks use
