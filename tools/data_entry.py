@@ -9,6 +9,12 @@
        the fixed name 'data_entry2', so "Generate Vectors" works when it is
        imported as data_entry.
      - Messages that named data_entry2 now name this module.
+     - Generate Vectors writes the arrays straight into the notebook's
+       variables, warns before replacing a variable it did not make, and
+       skips blank rows without a message (later December 2026).
+     - Fixed the undo-history cap and the duplicate-backup check, replaced
+       bare except clauses with specific ones, and an existing csv file that
+       cannot be read is no longer replaced by an empty sheet.
 
      The full GNU GPL v3 text is in LICENSE-data_entry in this folder.
      LICENSE:
@@ -35,12 +41,15 @@ import ipywidgets as widgets
 import re
 import pickle
 from IPython import get_ipython
+from IPython.display import display
 import time
 import glob
 import filecmp
 import shutil
 import os
-temp_var = None
+# The arrays Generate Vectors last put in the notebook, by name, so it can
+# tell whether a variable with the same name was made by someone else.
+_created_vectors = {}
 
 BACKUP_DIR= 'csv_backups/'
 # callback_count=0
@@ -144,7 +153,7 @@ class sheet:
 #            print(self.mar)
         try:
             np.savetxt(self.fname, self.mar, fmt='%s', delimiter=',')
-        except:
+        except OSError:
             with self.out:
                 print("Failed to save csv file!")
 
@@ -229,7 +238,7 @@ class sheet:
                 self.add_col(0)
         try:
             old_val = self.mar[r,c]
-        except:
+        except IndexError:
             old_val = ''
         self.redo_list = self.redo_list + [(r,c,old_val)]
 
@@ -259,7 +268,6 @@ class sheet:
         self.save_undo_list(save_list)
         
     def generate(self, _, silent=False):
-        global temp_var
         current_grid_df = self.grid.data
         myshape = current_grid_df.shape
         rows, cols = myshape
@@ -300,24 +308,37 @@ class sheet:
             nar = np.zeros((rows-2, cols))
             mrow = 0
             row_indices = [] # for data frame
+            data_cols = [j for j in range(cols) if vnames[j] != 'Vec']
             for i in range(2, rows):
+                cells = [str(self.mar[i, j]).strip() for j in data_cols]
+                # Blank rows (such as the empty ones a new sheet starts with) are skipped quietly.
+                if all(cell == '' for cell in cells):
+                    continue
+                if any('#' in cell for cell in cells):
+                    if silent == False:
+                        print("Row", i-2, "skipped because it is commented out with #")
+                    continue
                 # within the row, check that all are legal numeric values:
-                try:
-                    for j in range(cols):
-                        if vnames[j] != 'Vec':
-                            # look to see if first character is =, if so, evaluate.
-                            if self.mar[i,j][0] == '=':
-                                # print("Found an = sign, evaluating",self.mar[i,j][1:])
-                                nar[mrow, j] = float(eval(self.mar[i,j][1:]))
-                            else:
-                                nar[mrow, j] = float(self.mar[i, j])
+                problem = None
+                for j, cell in zip(data_cols, cells):
+                    name = self.mar[0, j]
+                    if cell == '':
+                        problem = "column '" + name + "' is empty"
+                        break
+                    try:
+                        # look to see if first character is =, if so, evaluate.
+                        if cell[0] == '=':
+                            nar[mrow, j] = float(eval(cell[1:]))
+                        else:
+                            nar[mrow, j] = float(cell)
+                    except Exception:
+                        problem = "column '" + name + "' has '" + cell + "', which is not a number"
+                        break
+                if problem is None:
                     row_indices = row_indices + [i-2]
                     mrow += 1
-                except:
-                    if silent == False:
-                        if '#' not in self.mar[i,j] and '$' not in self.mar[i,j]:
-                            print("Converting Row: ", i-2, "Col: ",j , "with value",self.mar[i,j],"Failed")
-                        print("Row #",i-2,"skipped")
+                elif silent == False:
+                    print("Row", i-2, "skipped: " + problem)
             # make the arrays:
             if mrow > 0:
                 if silent == False:
@@ -339,25 +360,24 @@ class sheet:
                         # command = 'self.'+vnames[j]+' = np.array('+str(list(nar[:mrow, j]))+')'
                         # globals()[vnames[j]] = nar[:mrow, j]
                         
-                        # this makes it global when in notebook: TESTING CM
-                        temp_var= np.array(nar[:mrow,j])
-                        # need to know what our object is?
-                        command = vnames[j]+' = __data_entry2_object__.temp_var.copy()'
-                        fcommand = vnames[j]+' = np.array('+str(list(nar[:mrow, j]))+')'
-                        try:
-                            get_ipython().ex(command)
-                            
-                            # prep to make dataframe.
-                            col_names = col_names + [vnames[j][:-3]] # chop off the Vec in the name
-                            col_arrays = col_arrays + [nar[:mrow, j]]
-                            if silent == False:
-                                # print("\nCreated array:",vnames[j], "with values:")
-                                # print(str(list(nar[:mrow, j])))
-                                print("\nCreated array:\n", fcommand)
-                        except:
-                            if silent == False:
-                                print('Failed to create array. Ensure that column names are valid and that this module was imported without changing its name!.')
+                        # Put the array straight into the notebook's variables.
+                        shell = get_ipython()
+                        if shell is None:
+                            print("Generate Vectors only works inside a Jupyter notebook.")
                             break
+                        new_array = np.array(nar[:mrow, j])
+                        old = shell.user_ns.get(vnames[j])
+                        if old is not None and old is not _created_vectors.get(vnames[j]):
+                            print("Note: replacing the variable", vnames[j],
+                                  "that was already in this notebook with the column from", self.fname)
+                        shell.user_ns[vnames[j]] = new_array
+                        _created_vectors[vnames[j]] = new_array
+
+                        # prep to make dataframe.
+                        col_names = col_names + [vnames[j][:-3]] # chop off the Vec in the name
+                        col_arrays = col_arrays + [nar[:mrow, j]]
+                        if silent == False:
+                            print("\nCreated array:\n", vnames[j] + ' = np.array(' + str(new_array.tolist()) + ')')
                 # make a data frame - place inside our object.
                 if len(col_names) > 0 and len(row_indices) > 0:
                     # print(col_arrays)
@@ -399,10 +419,10 @@ class sheet:
                     if stime < mintime:
                         mintime = stime
                         minindex = i
-                except:
+                except ValueError:
                     pass
                 
-            if num_backups > 1:
+            if num_backups >= 1:
                 if filecmp.cmp(dir_entries[maxindex], self.fname) == True:
                     return
                 
@@ -420,16 +440,16 @@ class sheet:
             undo_file = open(self.undo_name, "wb")
             pickle.dump(list_to_save, undo_file)
             undo_file.close()
-        except:
+        except (OSError, pickle.PicklingError):
             with self.out:
-                print("Couldn't save undo history file. Permisions?")
+                print("Couldn't save undo history file. Permissions?")
 
 
     def __del__(self):
         """Clean up resources when the object is deleted"""
         try:
             close_widget_and_children(self.sheet) # should close the out widget too.
-        except:
+        except Exception:
             pass
  
     def __init__ (self, name):
@@ -447,33 +467,9 @@ class sheet:
         """
         
         
-        # define a function that can generate a pointer to this module in the global namespace
-        # we do this in here because a %reset -f removes it from the global namespace
-        command = \
-            "def __data_entry2_find_ourselves__():\n"+\
-            "    global __data_entry2_object__\n"+\
-            "    for name, val in globals().items():\n"+\
-            "        try:\n"+\
-            "            if val.__name__ == '" + __name__ + "':\n"+\
-            "                return val\n"+\
-            "        except:\n"+\
-            "            pass\n"+\
-            "    print('Could not find the " + __name__ + " module object. Vector creation will not work!')"
-        get_ipython().ex(command)
-
-        get_ipython().ex("__data_entry2_object__ = __data_entry2_find_ourselves__()")
-
         self.mar = None
         oar = None
 
-        # No longer needed. Use data_entry2.display_sheets(), but maybe that isn't needed either...
-        # again %reset -f removes this from global namespace?
-        # set up global function for displaying all sheets
-        command = "def display_sheets():\n"+\
-        "    print('Please use: " + __name__ + ".display_sheets()')"
-        get_ipython().ex(command)
-
-        
         self.undo_list = []
         self.redo_list = []
 
@@ -483,9 +479,9 @@ class sheet:
         self.out = widgets.Output()
         
         
-        # if there are any / in the file name, give up.
-        if name.find('/') != -1:
-            print("file name cannot refer to a different path. Remove any / characters from file name.")
+        # if there are any / or \ in the file name, give up.
+        if '/' in name or '\\' in name:
+            print("file name cannot refer to a different path. Remove any / or \\ characters from file name.")
             return None
         
         if not os.path.exists(BACKUP_DIR):
@@ -552,10 +548,15 @@ class sheet:
                 cols = 2
                 
             file_read_ok = True
-        except:
+        except FileNotFoundError:
             rows = 10
             cols = 3
             oar = np.empty((rows,cols), dtype=str)
+        except (OSError, ValueError, IndexError) as err:
+            # Never replace a file we could not read with an empty sheet.
+            print("Could not read", self.fname, "so the sheet was not opened, and the file was not changed.")
+            print("Check that it is a comma-separated file. The problem was:", err)
+            return None
         if file_read_ok:
             try:
                 # print("trying to open undo file")
@@ -565,10 +566,12 @@ class sheet:
                 # print("undo_list",self.undo_list)
                 # limit length of undo list?
                 if len(self.undo_list) > 500:
-                    self.undo_list = self.undo_list[len-500:]
-            except:
+                    self.undo_list = self.undo_list[-500:]
+            except FileNotFoundError:
                 print("Creating undo file")
-                pass
+            except Exception:
+                print("Could not read the undo history, so Undo starts fresh for this sheet.")
+                self.undo_list = []
 
                     
         add_row_button = widgets.Button(description='Add Row')
@@ -607,7 +610,7 @@ class sheet:
         if file_read_ok == False:
             try:
                 np.savetxt(self.fname, self.mar, fmt='%s', delimiter=',')
-            except:
+            except OSError:
                 with self.out:
                     print("Failed to save csv file!")
        
