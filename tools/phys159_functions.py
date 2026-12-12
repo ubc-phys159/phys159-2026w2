@@ -1,9 +1,9 @@
-"""Helper functions for Phys 119 lab notebooks.
+"""Helper functions for PHYS 159 lab notebooks.
 
 The measurement helpers (t_score, mean, standard_deviation,
 standard_unc_of_mean) and the plotting functions (plot_data,
 plot_residuals, and the interactive autofit and manual_fit). Check
-`phys119_functions.__version__` to see which version is in use.
+`phys159_functions.__version__` to see which version is in use.
 
 Dropping this file beside a notebook is enough to try everything out: Python
 imports a module from the notebook's own folder before any installed one, so
@@ -18,7 +18,7 @@ that collaboration.
 standard_deviation and standard_unc_of_mean are adapted from functions
 developed by Rebeckah Fussell for Cornell Physics Labs.
 
-`from phys119_functions import *` also brings in `np`, as a backup for a
+`from phys159_functions import *` also brings in `np`, as a backup for a
 notebook whose own `import numpy as np` is missing. Lab notebooks should
 still carry that import: it is what students are taught, and it is what makes
 their code work anywhere else. The two names refer to the same module, so
@@ -29,7 +29,7 @@ How mistakes are reported:
 
 - A warning appears as an amber box. The calculation carries on and the
   result is still returned, because the values might be right.
-- An error appears as a red box and stops the cell by raising Phys119Error.
+- An error appears as a red box and stops the cell by raising Phys159Error.
   Nothing further down the notebook then runs on a result that was never
   produced. In a notebook no traceback is shown, only the box.
 - Outside a notebook, both fall back to plain text on stderr and the
@@ -62,13 +62,13 @@ __all__ = [
     "plot_residuals",
     "autofit",
     "manual_fit",
-    "Phys119Error",
+    "Phys159Error",
     "np",
 ]
 
 
-class Phys119Error(Exception):
-    """Raised when a phys119 function is called in a way that cannot work.
+class Phys159Error(Exception):
+    """Raised when a phys159 function is called in a way that cannot work.
 
     The explanation a student needs is shown as a red box above this. The
     exception itself is what stops the cell, so that nothing further down the
@@ -158,7 +158,7 @@ def _fail(fn_name, message):
         if line.startswith('  got '):
             summary = f"{summary} {line.strip()}"
             break
-    raise Phys119Error(summary) from None
+    raise Phys159Error(summary) from None
 
 
 def _shown(value):
@@ -190,7 +190,7 @@ def _finite_result(value, fn_name):
 
 
 def _install_traceback_suppressor():
-    """Show only the red box for Phys119Error, never a traceback."""
+    """Show only the red box for Phys159Error, never a traceback."""
     try:
         from IPython import get_ipython
     except ImportError:
@@ -205,12 +205,12 @@ def _install_traceback_suppressor():
     # IPython keeps a single registration, so another copy of this module
     # imported earlier (the installed package beside a development copy, say)
     # would otherwise lose its registration and show full tracebacks again.
-    # Keep any Phys119Error already registered, and add this one.
+    # Keep any Phys159Error already registered, and add this one.
     earlier = tuple(
         cls for cls in (getattr(shell, 'custom_exceptions', None) or ())
-        if getattr(cls, '__name__', '') == 'Phys119Error' and cls is not Phys119Error
+        if getattr(cls, '__name__', '') == 'Phys159Error' and cls is not Phys159Error
     )
-    shell.set_custom_exc(earlier + (Phys119Error,), _handler)
+    shell.set_custom_exc(earlier + (Phys159Error,), _handler)
 
 
 _install_traceback_suppressor()
@@ -352,7 +352,7 @@ def _check_1d_data(data, fn_name, minimum=2):
     """Validate a one-dimensional numeric dataset.
 
     Returns the data as a float numpy array. Anything unusable shows a
-    student-facing error and raises Phys119Error, which stops the cell.
+    student-facing error and raises Phys159Error, which stops the cell.
 
     `minimum` is how many measurements the calling function needs. Anything
     using N-1 needs two; a mean needs one.
@@ -572,7 +572,7 @@ def _check_xy_data(x, y, dy, fn_name, zero_dy_is_error=False):
     """Validate the x, y and dy a plotting function was given.
 
     Returns the three as float numpy arrays. Anything unusable shows a
-    student-facing error and raises Phys119Error, which stops the cell. The
+    student-facing error and raises Phys159Error, which stops the cell. The
     one shared check means all three plotting functions accept and refuse
     exactly the same things, with the same messages.
 
